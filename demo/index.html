@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secure Apache Web Server · interactive demo</title>
+<meta name="description" content="Harden an Ubuntu Apache server step by step in your browser: virtual hosts, HTTPS, UFW firewall, hardening and live logs. Replays the real outputs from the CSE324 project VM.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23300A24'/%3E%3Cpath d='M16 6l8 3v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V9z' fill='%23E95420'/%3E%3Cpath d='m12.5 16 2.5 2.5 4.5-5' stroke='white' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+@font-face { font-family: 'Ubuntu'; src: url(fonts/ubuntu-latin-400-normal.woff2) format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Ubuntu'; src: url(fonts/ubuntu-latin-500-normal.woff2) format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Ubuntu'; src: url(fonts/ubuntu-latin-700-normal.woff2) format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Ubuntu Mono'; src: url(fonts/ubuntu-mono-latin-400-normal.woff2) format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Ubuntu Mono'; src: url(fonts/ubuntu-mono-latin-700-normal.woff2) format('woff2'); font-weight: 700; font-display: swap; }
+
+:root {
+  --bg: #1B0713;          /* darker than the Ubuntu terminal */
+  --panel: #2A0E20;
+  --panel-2: #34122A;
+  --term: #300A24;        /* the Ubuntu terminal aubergine */
+  --line: rgba(255, 255, 255, .09);
+  --text: #F3E9EF;
+  --text-2: #C7AFBD;
+  --text-3: #92778A;
+  --orange: #E95420;      /* Ubuntu orange: actions */
+  --green: #8AE234;       /* terminal green */
+  --ok: #5FD38D;
+  --red: #FF6B5E;
+  --amber: #F5C04A;
+  --blue: #7CB7FF;
+  --mono: 'Ubuntu Mono', ui-monospace, Menlo, Consolas, monospace;
+  --sans: 'Ubuntu', system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body { font: 400 15px/1.5 var(--sans); min-height: 100vh; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; border-radius: 6px; }
+a { color: var(--blue); }
+
+header.top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 28px; flex-wrap: wrap; padding: 20px clamp(14px, 2.6vw, 30px) 14px; }
+header.top h1 { margin: 0; font: 700 clamp(22px, 2.4vw, 30px)/1.1 var(--sans); letter-spacing: -.01em; }
+header.top p { margin: 6px 0 0; color: var(--text-2); max-width: 74ch; }
+.note { font-size: 13px; color: var(--text-3); display: flex; gap: 8px; align-items: center; }
+.note b { color: var(--amber); font-weight: 500; }
+
+.layout { display: grid; grid-template-columns: 330px minmax(0, 1fr) minmax(0, 1.05fr); gap: 14px; padding: 0 clamp(14px, 2.6vw, 30px) 24px; align-items: start; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; }
+.panel h2 { margin: 0; font: 500 14px var(--sans); color: var(--text-2); letter-spacing: .01em; }
+.phead { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+
+.btn { border: 1px solid transparent; background: var(--orange); color: #fff; border-radius: 10px; height: 34px; padding: 0 12px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.btn:hover { background: #F0662F; }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.ghost { background: rgba(255, 255, 255, .06); border-color: var(--line); color: var(--text); }
+.btn.ghost:hover { background: rgba(255, 255, 255, .11); }
+.btn.small { height: 28px; padding: 0 10px; font-size: 13px; border-radius: 8px; }
+
+/* steps */
+.steps { list-style: none; margin: 0; padding: 8px; display: grid; gap: 6px; }
+.step { border-radius: 12px; padding: 11px 12px; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 4px 10px; align-items: start; transition: background .2s; }
+.step .num { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 700 13px var(--mono); border: 1.5px solid var(--text-3); color: var(--text-3); }
+.step h3 { margin: 2px 0 0; font: 500 15px var(--sans); }
+.step p { margin: 0; grid-column: 2; font-size: 13px; color: var(--text-2); }
+.step .act { grid-column: 2; margin-top: 6px; display: flex; gap: 8px; align-items: center; }
+.step.done .num { background: var(--ok); border-color: var(--ok); color: #1B0713; }
+.step.next { background: var(--panel-2); }
+.step.next .num { border-color: var(--orange); color: var(--orange); }
+.step.locked { opacity: .5; }
+.step code { font-family: var(--mono); font-size: 13px; color: var(--amber); }
+.side-foot { padding: 10px 14px 14px; display: flex; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--line); }
+
+/* state chips */
+.state { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.chip { font: 500 12px var(--sans); padding: 3px 9px; border-radius: 999px; display: inline-flex; gap: 6px; align-items: center; background: rgba(255, 255, 255, .06); color: var(--text-3); }
+.chip::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.chip.on { color: var(--ok); background: rgba(95, 211, 141, .12); }
+
+/* network map */
+.map { padding: 10px 12px 14px; }
+.map svg { width: 100%; height: auto; display: block; }
+.map text { font-family: var(--sans); }
+.packet { transition: opacity .2s; }
+.scanbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 0 14px 12px; }
+.scan-out { margin: 0 14px 14px; }
+
+/* browser */
+.browser { overflow: hidden; }
+.bbar { display: flex; gap: 8px; align-items: center; padding: 10px; border-bottom: 1px solid var(--line); background: #241020; }
+.url { flex: 1; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 9px; background: #160610; border: 1px solid var(--line); font: 14px var(--mono); min-width: 0; }
+.url .lock { width: 16px; height: 16px; flex: none; }
+.url input { background: none; border: 0; outline: none; width: 100%; min-width: 0; font: 14px var(--mono); }
+.quick { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.quick button { font: 13px var(--mono); background: rgba(255, 255, 255, .05); border: 1px solid var(--line); border-radius: 8px; padding: 3px 8px; cursor: pointer; color: var(--text-2); }
+.quick button:hover, .quick button[aria-pressed='true'] { border-color: var(--orange); color: var(--text); }
+.view { position: relative; height: 360px; background: #fff; color: #1c1b22; }
+.view iframe { width: 100%; height: 100%; border: 0; display: block; background: #0a0f2c; }
+.view .page { position: absolute; inset: 0; overflow: auto; padding: 36px 40px; font-family: system-ui, sans-serif; }
+.ff-error { background: #F9F9FB; }
+.ff-error h3 { font: 600 24px system-ui; margin: 0 0 14px; color: #15141A; }
+.ff-error p { color: #4a4a55; max-width: 52ch; }
+.ff-error .icon { font-size: 40px; margin-bottom: 10px; }
+.ff-warn { background: #FBFBFE; border-top: 6px solid #E22850; }
+.ff-warn h3 { font: 600 24px system-ui; margin: 0 0 12px; }
+.ff-warn button { margin-top: 10px; background: #0061E0; color: #fff; border: 0; border-radius: 4px; padding: 8px 14px; cursor: pointer; font-weight: 600; }
+.ff-warn .adv { background: #F0F0F4; color: #15141A; margin-right: 8px; }
+.apache-page { font-family: 'Times New Roman', serif; padding: 24px 28px !important; }
+.apache-page h1 { font-size: 30px; margin: 0 0 14px; }
+.apache-page table { border-collapse: collapse; font-size: 16px; }
+.apache-page td { padding: 1px 18px 1px 0; }
+.apache-page hr { margin: 14px 0; }
+.apache-page address { font-style: italic; }
+.headers { border-top: 1px solid var(--line); padding: 10px 12px; font: 13.5px/1.5 var(--mono); color: var(--text-2); min-height: 120px; white-space: pre-wrap; }
+.headers .k { color: var(--blue); }
+.headers .hl { color: var(--amber); }
+.headers .dim { color: var(--text-3); }
+
+/* terminal */
+.term-wrap { grid-column: 2 / 4; }
+.term { background: var(--term); border-radius: 0 0 16px 16px; height: 330px; overflow: auto; padding: 10px 14px; font: 15px/1.38 var(--mono); }
+.term pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: inherit; }
+.term .p { color: var(--green); font-weight: 700; }
+.term .path { color: #729FCF; font-weight: 700; }
+.term .g { color: var(--green); }
+.term .r { color: var(--red); }
+.term .y { color: var(--amber); }
+.term .d { color: #A08C99; }
+.term .b { font-weight: 700; }
+.term .line { display: flex; gap: 0; }
+.term input { flex: 1; background: none; border: 0; outline: none; font: inherit; color: #fff; caret-color: #fff; min-width: 40px; }
+.tabs { display: flex; gap: 4px; }
+.cmds { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--line); background: #240A1C; }
+.cmds button { font: 13px var(--mono); background: rgba(255, 255, 255, .05); border: 1px solid var(--line); border-radius: 8px; padding: 3px 8px; cursor: pointer; color: var(--text-2); }
+.cmds button:hover { border-color: var(--orange); color: var(--text); }
+.live { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; color: var(--ok); }
+.live i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); animation: blink 1.2s infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+
+footer { padding: 6px clamp(14px, 2.6vw, 30px) 30px; color: var(--text-3); font-size: 13px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+@media (max-width: 1180px) {
+  .layout { grid-template-columns: 300px minmax(0, 1fr); }
+  .browser-col { grid-column: 1 / -1; }
+  .term-wrap { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .layout { grid-template-columns: 1fr; }
+  .view { height: 300px; }
+  .term { height: 300px; font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Secure Apache Web Server, live</h1>
+    <p>Take a fresh Ubuntu machine and harden it step by step, the way the project did: Apache, two virtual hosts, HTTPS, the UFW firewall, hardening and live logs. After each step, try the browser, the port scan and the terminal to see what changed.</p>
+  </div>
+  <div class="note"><b>Simulation</b> · replays the real outputs from the project VM (Ubuntu 25.10, Apache 2.4.64). Nothing here touches a real server.</div>
+</header>
+
+<div class="layout">
+  <!-- steps -->
+  <aside class="panel">
+    <div class="phead"><h2>Hardening steps</h2><span class="chip" id="progress">0 / 6</span></div>
+    <div class="state" id="state"></div>
+    <ol class="steps" id="steps"></ol>
+    <div class="side-foot">
+      <button class="btn ghost small" id="all">Jump to the finished server</button>
+      <button class="btn ghost small" id="reset">Start again from fresh Ubuntu</button>
+    </div>
+  </aside>
+
+  <!-- network map + scan -->
+  <section class="panel">
+    <div class="phead"><h2>What the outside world can reach</h2><span class="note" id="fwnote"></span></div>
+    <div class="map"><svg id="map" viewBox="0 0 560 300" role="img" aria-label="Network map"></svg></div>
+    <div class="scanbar">
+      <button class="btn small" id="scan">Port scan from another computer</button>
+      <button class="btn ghost small" id="testapp" aria-pressed="false">Start a test app on :8080</button>
+    </div>
+    <div class="scan-out term" id="scanout" style="height:auto;min-height:120px;border-radius:12px"><pre class="d">Press "Port scan" to see which ports answer from outside.</pre></div>
+  </section>
+
+  <!-- browser -->
+  <section class="panel browser browser-col">
+    <div class="phead"><h2>Browser on the VM</h2><span class="note">every visit is written to the access log</span></div>
+    <div class="bbar">
+      <div class="url"><svg class="lock" id="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg><input id="urlin" aria-label="Address" spellcheck="false"></div>
+      <button class="btn small" id="go">Open</button>
+    </div>
+    <div class="quick" id="quick"></div>
+    <div class="view" id="view"></div>
+    <div class="headers" id="headers"></div>
+  </section>
+
+  <!-- terminal -->
+  <section class="panel term-wrap">
+    <div class="phead"><h2>Terminal · shafin184@SHAFIN</h2><span id="tailflag"></span></div>
+    <div class="cmds" id="cmds"></div>
+    <div class="term" id="term" aria-live="polite"></div>
+  </section>
+</div>
+
+<footer>
+  <span>CSE324 Operating Systems Lab · Daffodil International University · Section 65_A, Group 02</span>
+  <span><a href="../">Original dashboard pages</a> · <a href="https://github.com/shafinahmedbd967-art/web-server-security-project">Source and report on GitHub</a></span>
+</footer>
+
+<script>
+'use strict';
+/* ==================================================================== state */
+const S = { installed: false, vhosts: false, https: false, firewall: false, hardened: false, monitor: false, testApp: false, sslAccepted: false };
+const STEPS = [
+  { key: 'installed', title: 'Install Apache', text: 'Update Ubuntu, install apache2, start it and enable it at boot.',
+    cmds: ['sudo ./server-scripts/install_server.sh'] },
+  { key: 'vhosts', title: 'Add two virtual hosts', text: 'site1.local and site2.local on one server, each with its own folder and log.',
+    cmds: ['sudo a2ensite site1.conf site2.conf', 'echo "127.0.0.1 site1.local site2.local" | sudo tee -a /etc/hosts', 'sudo systemctl reload apache2'] },
+  { key: 'https', title: 'Turn on HTTPS', text: 'A self-signed certificate with OpenSSL, then mod_ssl on port 443.',
+    cmds: ['sudo openssl req -x509 -nodes -days 365 -newkey rsa:2048 -keyout /etc/ssl/private/apache-selfsigned.key -out /etc/ssl/certs/apache-selfsigned.crt', 'sudo a2enmod ssl', 'sudo a2ensite default-ssl', 'sudo systemctl restart apache2'] },
+  { key: 'firewall', title: 'Enable the UFW firewall', text: 'Deny every incoming connection except 22, 80 and 443.',
+    cmds: ['sudo ./server-scripts/firewall_setup.sh'] },
+  { key: 'hardened', title: 'Harden Apache', text: 'Hide the version (ServerTokens Prod), turn the signature off, stop directory listing.',
+    cmds: ['sudo sed -i "s/^ServerTokens OS/ServerTokens Prod/; s/^ServerSignature On/ServerSignature Off/" /etc/apache2/conf-available/security.conf', 'sudo sed -i "s/Options Indexes FollowSymLinks/Options FollowSymLinks/" /etc/apache2/apache2.conf', 'sudo apachectl configtest', 'sudo systemctl reload apache2'] },
+  { key: 'monitor', title: 'Watch the logs', text: 'Follow the access log live while you browse.',
+    cmds: ['sudo ./server-scripts/monitor_logs.sh'] },
+];
+const UA = '"Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:143.0) Gecko/20100101 Firefox/143.0"';
+const logs = { 'access.log': [], 'site1_access.log': [], 'site2_access.log': [] };
+let bootTime = new Date(Date.now() - 23 * 60 * 1000);
+
+/* ==================================================================== helpers */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+// the VM is in Dhaka (+06)
+const dhaka = (d = new Date()) => new Date(d.getTime() + 6 * 3600e3);
+const logTime = (d = new Date()) => { const x = dhaka(d); return `${pad(x.getUTCDate())}/${MON[x.getUTCMonth()]}/${x.getUTCFullYear()}:${pad(x.getUTCHours())}:${pad(x.getUTCMinutes())}:${pad(x.getUTCSeconds())} +0600`; };
+const httpDate = (d = new Date()) => `${DAY[d.getUTCDay()]}, ${pad(d.getUTCDate())} ${MON[d.getUTCMonth()]} ${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())} GMT`;
+const sysTime = (d) => { const x = dhaka(d); return `${DAY[x.getUTCDay()]} ${x.getUTCFullYear()}-${pad(x.getUTCMonth() + 1)}-${pad(x.getUTCDate())} ${pad(x.getUTCHours())}:${pad(x.getUTCMinutes())}:${pad(x.getUTCSeconds())} +06`; };
+const ago = (d) => { const m = Math.max(1, Math.round((Date.now() - d) / 60000)); return m < 60 ? `${m}min ago` : `${Math.floor(m / 60)}h ${m % 60}min ago`; };
+
+/* ==================================================================== steps panel */
+function renderSteps() {
+  const nextIndex = STEPS.findIndex((s) => !S[s.key]);
+  $('steps').replaceChildren(...STEPS.map((s, i) => {
+    const li = document.createElement('li');
+    const done = S[s.key];
+    const next = i === nextIndex;
+    li.className = `step ${done ? 'done' : next ? 'next' : 'locked'}`;
+    li.innerHTML = `<span class="num">${done ? '✓' : i + 1}</span><h3>${s.title}</h3><p>${s.text}</p>`;
+    if (next) {
+      const act = document.createElement('div');
+      act.className = 'act';
+      const b = document.createElement('button');
+      b.className = 'btn small';
+      b.textContent = 'Run this step';
+      b.onclick = () => runStep(i);
+      act.append(b, Object.assign(document.createElement('code'), { textContent: s.cmds[0].length > 34 ? `${s.cmds[0].slice(0, 32)}…` : s.cmds[0] }));
+      li.append(act);
+    }
+    return li;
+  }));
+  const n = STEPS.filter((s) => S[s.key]).length;
+  $('progress').textContent = `${n} / 6`;
+  $('progress').className = `chip${n === 6 ? ' on' : ''}`;
+  const chips = [['Apache', S.installed], ['site1 · site2', S.vhosts], ['HTTPS :443', S.https], ['UFW', S.firewall], ['hardened', S.hardened], ['log monitor', S.monitor]];
+  $('state').innerHTML = chips.map(([l, on]) => `<span class="chip${on ? ' on' : ''}">${l}</span>`).join('');
+  $('fwnote').textContent = S.firewall ? 'UFW: default deny incoming' : 'no firewall: every listening port is reachable';
+  $('tailflag').innerHTML = S.monitor ? '<span class="live"><i></i>tail -f access.log</span>' : '';
+  drawMap();
+  renderQuick();
+}
+
+let busy = false;
+async function runStep(i) {
+  if (busy) return;
+  busy = true;
+  const s = STEPS[i];
+  for (const c of s.cmds) await typeAndRun(c);
+  busy = false;
+  renderSteps();
+}
+
+/* ==================================================================== network map (SVG) */
+function drawMap() {
+  const svg = $('map');
+  const open = (port) => (port === 80 && S.installed) || (port === 443 && S.https) || (port === 8080 && S.testApp);
+  const allowed = (port) => !S.firewall || [22, 80, 443].includes(port);
+  const ports = [[22, 'SSH'], [80, 'HTTP'], [443, 'HTTPS'], [8080, 'test app'], [3306, 'other']];
+  const rows = ports.map(([p, name], i) => {
+    const y = 40 + i * 50;
+    const reach = allowed(p);
+    const listening = open(p);
+    const col = !reach ? '#FF6B5E' : listening ? '#5FD38D' : '#92778A';
+    const state = !reach ? 'filtered' : listening ? 'open' : 'closed';
+    return `
+      <line x1="120" y1="150" x2="250" y2="${y}" stroke="${reach ? 'rgba(255,255,255,.18)' : 'rgba(255,107,94,.25)'}" stroke-dasharray="${reach ? '0' : '4 4'}"/>
+      <g transform="translate(250 ${y - 16})">
+        <rect width="120" height="32" rx="9" fill="#34122A" stroke="${col}" stroke-opacity=".7"/>
+        <text x="12" y="21" fill="#F3E9EF" font-size="13" font-weight="500">:${p}</text>
+        <text x="60" y="21" fill="#C7AFBD" font-size="12">${name}</text>
+      </g>
+      <text x="382" y="${y + 4}" fill="${col}" font-size="12" font-weight="500">${state}</text>
+      ${listening && reach ? `<line x1="440" y1="${y}" x2="470" y2="${p === 443 ? 150 : p === 80 ? 150 : y}" stroke="rgba(95,211,141,.4)"/>` : ''}`;
+  }).join('');
+  const wall = S.firewall
+    ? `<g transform="translate(190 20)"><rect width="22" height="262" rx="6" fill="#E95420" opacity=".9"/><text transform="translate(15 160) rotate(-90)" fill="#fff" font-size="12" font-weight="700" text-anchor="middle">UFW</text></g>`
+    : `<g transform="translate(190 20)"><rect width="22" height="262" rx="6" fill="none" stroke="#92778A" stroke-dasharray="4 5"/><text transform="translate(15 160) rotate(-90)" fill="#92778A" font-size="11" text-anchor="middle">no firewall</text></g>`;
+  const server = S.installed
+    ? `<g transform="translate(470 96)"><rect width="84" height="108" rx="12" fill="#300A24" stroke="#E95420"/><text x="42" y="26" fill="#F3E9EF" font-size="13" font-weight="700" text-anchor="middle">Apache</text>
+        <text x="42" y="46" fill="#C7AFBD" font-size="11" text-anchor="middle">localhost</text>
+        <text x="42" y="64" fill="${S.vhosts ? '#C7AFBD' : '#5b4353'}" font-size="11" text-anchor="middle">site1.local</text>
+        <text x="42" y="82" fill="${S.vhosts ? '#C7AFBD' : '#5b4353'}" font-size="11" text-anchor="middle">site2.local</text>
+        <text x="42" y="99" fill="${S.hardened ? '#5FD38D' : '#F5C04A'}" font-size="10" text-anchor="middle">${S.hardened ? 'hardened' : 'default config'}</text></g>`
+    : `<g transform="translate(470 110)"><rect width="84" height="80" rx="12" fill="none" stroke="#92778A" stroke-dasharray="4 4"/><text x="42" y="45" fill="#92778A" font-size="12" text-anchor="middle">no web server</text></g>`;
+  svg.innerHTML = `
+    <g transform="translate(10 118)"><rect width="110" height="64" rx="12" fill="#34122A" stroke="rgba(255,255,255,.15)"/>
+      <text x="55" y="28" fill="#F3E9EF" font-size="13" font-weight="500" text-anchor="middle">Internet</text>
+      <text x="55" y="46" fill="#92778A" font-size="11" text-anchor="middle">another computer</text></g>
+    ${rows}${wall}${server}`;
+}
+
+/* ==================================================================== port scan */
+$('scan').onclick = async () => {
+  const out = $('scanout');
+  out.innerHTML = '<pre><span class="p">attacker@laptop</span>:~$ nmap -Pn 192.168.56.10</pre>';
+  await wait(500);
+  const rows = [];
+  const add = (port, name, state) => rows.push(`${`${port}/tcp`.padEnd(9)}${state.padEnd(9)}${name}`);
+  const st = (port, listening) => (S.firewall && ![22, 80, 443].includes(port) ? 'filtered' : listening ? 'open' : 'closed');
+  [[22, 'ssh', false], [80, 'http', S.installed], [443, 'https', S.https]].forEach(([p, n, l]) => add(p, n, st(p, l)));
+  if (S.testApp) add(8080, 'http-proxy', st(8080, true));
+  const rest = `Not shown: ${S.testApp ? 996 : 997} ${S.firewall ? 'filtered tcp ports (no-response)' : 'closed tcp ports (reset)'}`;
+  const lines = ['Starting Nmap 7.95 ( https://nmap.org )', 'Nmap scan report for 192.168.56.10', 'Host is up (0.00041s latency).', rest, 'PORT     STATE    SERVICE', ...rows,
+    '', 'Nmap done: 1 IP address (1 host up) scanned in ' + (S.firewall ? '4.31' : '0.18') + ' seconds'];
+  out.innerHTML += `<pre>${lines.map((l) => esc(l).replace(/\bopen\b/, '<span class="g">open</span>').replace(/\bfiltered\b/g, '<span class="r">filtered</span>')).join('\n')}</pre>` +
+    `<pre class="d">\n${S.firewall
+      ? 'UFW drops everything except 22, 80 and 443, so other ports give no answer at all ("filtered").' + (S.testApp ? ' The test app on 8080 is running but nobody outside can reach it.' : '')
+      : 'Without a firewall, any program that listens on a port is reachable from outside.' + (S.testApp ? ' The test app on 8080 is exposed.' : ' Try "Start a test app on :8080" and scan again.')}\n22 shows "closed": the rule allows it, but no SSH server was installed on the VM.</pre>`;
+};
+$('testapp').onclick = () => {
+  S.testApp = !S.testApp;
+  $('testapp').setAttribute('aria-pressed', String(S.testApp));
+  $('testapp').textContent = S.testApp ? 'Stop the test app on :8080' : 'Start a test app on :8080';
+  print(`<span class="d">${S.testApp ? '$ python3 -m http.server 8080 &   # a test app now listens on :8080' : '$ kill %1   # test app stopped'}</span>`);
+  drawMap();
+};
+
+/* ==================================================================== browser */
+const QUICK = ['http://localhost/', 'http://site1.local/', 'http://site2.local/', 'https://localhost/', 'http://localhost/test-folder/', 'http://localhost/nothing-here'];
+function renderQuick() {
+  $('quick').replaceChildren(...QUICK.map((u) => {
+    const b = document.createElement('button');
+    b.textContent = u.replace(/\/$/, '').replace('http://', '').replace('https://', 'https://');
+    b.onclick = () => open(u);
+    b.setAttribute('aria-pressed', String($('urlin').value === u));
+    return b;
+  }));
+}
+const LOCK = { warn: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><path d="M3 3l18 18" stroke="#FF6B5E"/>', plain: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>' };
+const serverHeader = () => (S.hardened ? 'Apache' : 'Apache/2.4.64 (Ubuntu)');
+const signature = (host, port) => (S.hardened ? '' : `<hr><address>Apache/2.4.64 (Ubuntu) Server at ${host} Port ${port}</address>`);
+
+function open(url) {
+  $('urlin').value = url;
+  const u = new URL(url);
+  const host = u.hostname; const https = u.protocol === 'https:'; const path = u.pathname;
+  const port = https ? 443 : 80;
+  const view = $('view'); const lock = $('lock');
+  lock.innerHTML = https ? LOCK.warn : LOCK.plain;
+  lock.style.color = https ? '#F5C04A' : '#92778A';
+  renderQuick();
+
+  const page = (cls, html) => { view.innerHTML = `<div class="page ${cls}">${html}</div>`; };
+  const frame = (src) => { view.innerHTML = `<iframe src="${src}" title="${esc(url)}" loading="lazy"></iframe>`; };
+  const setHeaders = (status, extra = {}) => {
+    const h = { Date: httpDate(), Server: serverHeader(), ...extra };
+    $('headers').innerHTML = `<span class="dim">$ curl -I ${esc(url)}${https ? ' -k' : ''}</span>\nHTTP/1.1 ${status}\n` +
+      Object.entries(h).map(([k, v]) => `<span class="k">${k}:</span> ${k === 'Server' ? `<span class="hl">${esc(v)}</span>${S.hardened ? '   <span class="dim"># version hidden by ServerTokens Prod</span>' : '   <span class="dim"># shows the exact version to attackers</span>'}` : esc(v)}`).join('\n');
+  };
+  const noConnect = (why) => {
+    page('ff-error', `<div class="icon">⚠</div><h3>Unable to connect</h3><p>Firefox can’t establish a connection to the server at ${esc(host)}.</p><p style="color:#8a8a95;font-size:14px">${why}</p>`);
+    $('headers').innerHTML = `<span class="dim">$ curl -I ${esc(url)}\ncurl: (7) Failed to connect to ${esc(host)} port ${port}: Connection refused</span>`;
+  };
+  const notFound = () => {
+    page('ff-error', `<div class="icon">?</div><h3>Hmm. We’re having trouble finding that site.</h3><p>We can’t connect to the server at ${esc(host)}.</p><p style="color:#8a8a95;font-size:14px">${esc(host)} is not in /etc/hosts yet. Step 2 adds it.</p>`);
+    $('headers').innerHTML = `<span class="dim">$ curl -I ${esc(url)}\ncurl: (6) Could not resolve host: ${esc(host)}</span>`;
+  };
+
+  if (!S.installed) return noConnect('Nothing is listening on port ' + port + '. Apache is not installed yet (step 1).');
+  if ((host === 'site1.local' || host === 'site2.local') && !S.vhosts) return notFound();
+  if (https && !S.https) return noConnect('Port 443 is closed: HTTPS is not set up yet (step 3).');
+  if (https && !S.sslAccepted) {
+    page('ff-warn', `<h3>Warning: Potential Security Risk Ahead</h3><p>Firefox detected a potential security threat and did not continue to ${esc(host)}.</p>
+      <p style="font-size:14px;color:#5b5b66">Error code: <b>MOZILLA_PKIX_ERROR_SELF_SIGNED_CERT</b>. The certificate is not trusted because it is self-signed.</p>
+      <p style="font-size:14px;color:#5b5b66">This is expected here: the project made its own certificate with OpenSSL. The traffic is still encrypted.</p>
+      <button class="adv" onclick="history.back()">Go Back</button><button id="accept">Accept the Risk and Continue</button>`);
+    view.querySelector('#accept').onclick = () => { S.sslAccepted = true; open(url); };
+    $('headers').innerHTML = `<span class="dim">$ curl -I ${esc(url)}\ncurl: (60) SSL certificate problem: self-signed certificate\n(add -k to skip the check, as the browser's "Accept the risk" does)</span>`;
+    return;
+  }
+
+  const vhost = host === 'site1.local' ? 'site1' : host === 'site2.local' ? 'site2' : null;
+  const logFile = vhost ? `${vhost}_access.log` : 'access.log';
+  let status = '200 OK'; let bytes = 0;
+  if (path === '/' || path === '/index.html') {
+    frame(vhost ? `../${vhost}/index.html` : '../index.html');
+    bytes = vhost === 'site1' ? 4291 : vhost === 'site2' ? 4300 : 6106;
+    setHeaders(status, { 'Last-Modified': 'Tue, 14 Apr 2026 17:41:12 GMT', 'Accept-Ranges': 'bytes', 'Content-Length': bytes, Vary: 'Accept-Encoding', 'Content-Type': 'text/html' });
+  } else if (path === '/test-folder/' && !vhost) {
+    if (S.hardened) {
+      status = '403 Forbidden'; bytes = 199;
+      page('apache-page', `<h1>Forbidden</h1><p>You don't have permission to access this resource.</p>${signature(host, port)}`);
+      setHeaders(status, { 'Content-Length': bytes, 'Content-Type': 'text/html; charset=iso-8859-1' });
+    } else {
+      bytes = 1172;
+      page('apache-page', `<h1>Index of /test-folder</h1><table><tr><th align="left">Name</th><th align="left">Last modified</th><th align="right">Size</th></tr><tr><td colspan="3"><hr></td></tr>
+        <tr><td><a href="#">Parent Directory</a></td><td></td><td align="right">-</td></tr>
+        <tr><td><a href="#">backup-old-site.zip</a></td><td>2026-04-14 23:51</td><td align="right">2.1M</td></tr>
+        <tr><td><a href="#">config-notes.txt</a></td><td>2026-04-14 23:52</td><td align="right">412</td></tr>
+        <tr><td colspan="3"><hr></td></tr></table>${signature(host, port) || ''}
+        <p style="font-family:system-ui;font-size:13px;color:#a0202a;margin-top:18px">A folder without index.html: Apache lists every file in it. Step 5 turns this off.</p>`);
+      setHeaders(status, { 'Content-Length': bytes, 'Content-Type': 'text/html;charset=UTF-8' });
+    }
+  } else {
+    status = '404 Not Found'; bytes = 274;
+    page('apache-page', `<h1>Not Found</h1><p>The requested URL was not found on this server.</p>${signature(host, port)}
+      <p style="font-family:system-ui;font-size:13px;color:#555;margin-top:18px">${S.hardened ? 'No version in the error page: ServerSignature is off.' : 'The error page tells anyone the exact Apache and Ubuntu version.'}</p>`);
+    setHeaders(status, { 'Content-Length': bytes, 'Content-Type': 'text/html; charset=iso-8859-1' });
+  }
+  const referer = '"-"';
+  const line = `127.0.0.1 - - [${logTime()}] "GET ${path} HTTP/1.1" ${status.split(' ')[0]} ${bytes} ${referer} ${UA}`;
+  logs[logFile].push(line);
+  if (S.monitor && logFile === 'access.log') print(colorLog(line));
+  else if (S.monitor) print(`<span class="d"># written to /var/log/apache2/${logFile} (each virtual host has its own log)</span>`);
+}
+function colorLog(l) { return esc(l).replace(/" (\d{3}) /, (m, c) => `" <span class="${c[0] === '2' ? 'g' : c[0] === '4' ? 'r' : 'y'}">${c}</span> `); }
+$('go').onclick = () => { try { open(normalize($('urlin').value)); } catch { /* bad url */ } };
+$('urlin').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('go').click(); });
+function normalize(v) { v = v.trim(); if (!/^https?:\/\//.test(v)) v = `http://${v}`; return v; }
+
+/* ==================================================================== terminal */
+const term = $('term');
+let input;
+const PROMPT = () => `<span class="p">shafin184@SHAFIN</span>:<span class="path">/var/www/html</span>$ `;
+function print(html) {
+  const pre = document.createElement('pre');
+  pre.innerHTML = html;
+  term.insertBefore(pre, term.lastElementChild);
+  term.scrollTop = term.scrollHeight;
+}
+function newPrompt() {
+  const line = document.createElement('div');
+  line.className = 'line';
+  line.innerHTML = `<pre>${PROMPT()}</pre>`;
+  input = document.createElement('input');
+  input.setAttribute('aria-label', 'Terminal command');
+  input.autocomplete = 'off'; input.spellcheck = false;
+  line.append(input);
+  term.append(line);
+  input.addEventListener('keydown', onKey);
+  term.scrollTop = term.scrollHeight;
+}
+const cmdHistory = []; let hIndex = 0;
+function onKey(e) {
+  if (e.key === 'Enter') { const v = input.value; cmdHistory.push(v); hIndex = cmdHistory.length; run(v); }
+  if (e.key === 'ArrowUp' && hIndex > 0) { input.value = cmdHistory[--hIndex]; e.preventDefault(); }
+  if (e.key === 'ArrowDown') { input.value = cmdHistory[++hIndex] || ''; hIndex = Math.min(hIndex, cmdHistory.length); }
+  if (e.key === 'Tab') { e.preventDefault(); const hit = COMMANDS.find((c) => c.startsWith(input.value)); if (hit) input.value = hit; }
+  if (e.key === 'c' && e.ctrlKey && S.monitor) { run('^C'); }
+}
+term.addEventListener('click', () => input?.focus({ preventScroll: true }));
+function run(cmd, silentEcho = false) {
+  const line = input.closest('.line');
+  line.innerHTML = `<pre>${PROMPT()}${esc(cmd)}</pre>`;
+  const out = execute(cmd.trim());
+  if (out !== null && out !== undefined && out !== '') {
+    const pre = document.createElement('pre'); pre.innerHTML = out; term.append(pre);
+  }
+  newPrompt();
+  renderSteps();
+  return silentEcho;
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function typeAndRun(cmd) {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  for (let i = 0; i <= cmd.length; i += reduce ? cmd.length : 3) { input.value = cmd.slice(0, i); await wait(12); }
+  input.value = cmd;
+  run(cmd);
+  await wait(260);
+}
+
+const COMMANDS = ['sudo systemctl status apache2', 'ls /etc/apache2/sites-enabled/', 'apachectl -S', 'sudo ufw status verbose', 'ss -tlnp', 'curl -I http://localhost', 'sudo tail -f /var/log/apache2/access.log', 'sudo apachectl configtest', 'sudo a2enmod ssl', 'cat /etc/hosts', 'help', 'clear'];
+function renderCmds() {
+  $('cmds').replaceChildren(...COMMANDS.filter((c) => c !== 'clear').map((c) => {
+    const b = document.createElement('button'); b.textContent = c.replace('sudo ', '');
+    b.onclick = () => { if (!busy) typeAndRun(c); };
+    return b;
+  }));
+}
+
+function execute(c) {
+  const sudo = c.startsWith('sudo ');
+  const cmd = c.replace(/^sudo\s+/, '');
+  if (c === '^C') { if (S.monitor) { S.monitor = false; return '^C'; } return ''; }
+  if (!cmd) return '';
+  if (cmd === 'clear') { term.innerHTML = ''; return null; }
+  if (cmd === 'help') return `<span class="d">Try these (Tab completes, ↑ repeats):</span>\n  ${COMMANDS.join('\n  ')}\n<span class="d">  and the step commands on the left, or the scripts in ./server-scripts/</span>`;
+  if (cmd === 'whoami') return 'shafin184';
+  if (cmd === 'hostname') return 'SHAFIN';
+  if (cmd === 'pwd') return '/var/www/html';
+  if (cmd === 'ls' || cmd === 'ls -l') return S.installed ? 'admin.html  index.html  logs.html  realsystem.html  status.html' + (S.hardened ? '' : '  test-folder') : '<span class="r">ls: cannot access \'/var/www/html\': No such file or directory</span>';
+  if (cmd === 'lsb_release -a') return 'Distributor ID:\tUbuntu\nDescription:\tUbuntu 25.10\nRelease:\t25.10\nCodename:\tquesting';
+  if (cmd === 'cat /etc/hosts') return `127.0.0.1 localhost\n127.0.1.1 SHAFIN\n${S.vhosts ? '<span class="y">127.0.0.1 site1.local site2.local</span>\n' : ''}\n# The following lines are desirable for IPv6 capable hosts\n::1     ip6-localhost ip6-loopback`;
+
+  // ---------- scripts
+  if (cmd === './server-scripts/install_server.sh') {
+    S.installed = true; bootTime = new Date();
+    return `=== System Update & Apache Installation ===
+Hit:1 http://security.ubuntu.com/ubuntu questing-security InRelease
+Hit:2 http://bd.archive.ubuntu.com/ubuntu questing InRelease
+Hit:3 http://bd.archive.ubuntu.com/ubuntu questing-updates InRelease
+<span class="b">Reading package lists... Done</span>
+Installing Apache...
+Setting up apache2 (2.4.64-1ubuntu3.3) ...
+Enabling Apache...
+Synchronizing state of apache2.service with SysV service script with /usr/lib/systemd/systemd-sysv-install.
+Executing: /usr/lib/systemd/systemd-sysv-install enable apache2
+Checking Apache Status...
+${status()}
+<span class="g">DONE: Apache Installed &amp; Running</span>`;
+  }
+  if (cmd === './server-scripts/firewall_setup.sh') {
+    S.firewall = true;
+    return `=== Firewall Setup (UFW) ===
+ufw is already the newest version (0.36.2-9).
+Resetting all rules to installed defaults. Proceed with operation (y|n)? y
+Allowing ports 22, 80, 443...
+Rules updated
+Rules updated (v6)
+Rules updated
+Rules updated (v6)
+Rules updated
+Rules updated (v6)
+Firewall is active and enabled on system startup
+Firewall Status:
+${ufw()}
+<span class="g">DONE: Firewall Configured</span>`;
+  }
+  if (cmd === './server-scripts/monitor_logs.sh' || cmd === 'tail -f /var/log/apache2/access.log') {
+    if (!S.installed) return '<span class="r">Log file not found!</span>';
+    S.monitor = true;
+    const head = cmd.startsWith('./') ? '=== Apache Live Log Monitor ===\nPress CTRL + C to stop\n\n' : '';
+    const last = logs['access.log'].slice(-10);
+    return head + (last.length ? last.map(colorLog).join('\n') : '<span class="d">(no requests yet: open a page in the browser and watch it appear here)</span>');
+  }
+  if (/^tail( -f)? \/var\/log\/apache2\/(site[12])_access\.log$/.test(cmd)) {
+    const f = cmd.match(/(site[12])_access\.log/)[0];
+    if (!S.vhosts) return `<span class="r">tail: cannot open '/var/log/apache2/${f}' for reading: No such file or directory</span>`;
+    return logs[f].slice(-10).map(colorLog).join('\n') || '<span class="d">(empty: open the site in the browser first)</span>';
+  }
+
+  // ---------- step commands
+  if (cmd.startsWith('a2ensite site1.conf')) { if (!S.installed) return notInstalled('a2ensite'); return 'Enabling site site1.\nEnabling site site2.\nTo activate the new configuration, you need to run:\n  systemctl reload apache2'; }
+  if (cmd.startsWith('echo "127.0.0.1 site1.local')) { S.vhosts = S.installed; return S.installed ? '127.0.0.1 site1.local site2.local' : notInstalled('tee'); }
+  if (cmd === 'systemctl reload apache2') { if (!S.installed) return '<span class="r">Failed to reload apache2.service: Unit apache2.service not found.</span>'; if (pendingHarden) { S.hardened = true; pendingHarden = false; } return ''; }
+  if (cmd.startsWith('openssl req')) { pendingCert = true; return `...+.......+++++++++++++++++++++++++++++++++++++++*..+.......+.........+\n-----\nCountry Name (2 letter code) [AU]:BD\nState or Province Name (full name) [Some-State]:Dhaka\nOrganization Name (eg, company) [Internet Widgits Pty Ltd]:DIU\nCommon Name (e.g. server FQDN or YOUR name) []:localhost\n<span class="d"># wrote /etc/ssl/certs/apache-selfsigned.crt and the private key, valid 365 days</span>`; }
+  if (cmd === 'a2enmod ssl') { if (!S.installed) return notInstalled('a2enmod'); sslMod = true; return `Considering dependency mime for ssl:\nModule mime already enabled\nConsidering dependency socache_shmcb for ssl:\nModule socache_shmcb already enabled\n${S.https ? 'Module ssl already enabled' : 'Enabling module ssl.\nSee /usr/share/doc/apache2/README.Debian.gz on how to configure SSL and create self-signed certificates.\nTo activate the new configuration, you need to run:\n  systemctl restart apache2'}`; }
+  if (cmd === 'a2ensite default-ssl') { if (!S.installed) return notInstalled('a2ensite'); sslSite = true; return 'Enabling site default-ssl.\nTo activate the new configuration, you need to run:\n  systemctl reload apache2'; }
+  if (cmd === 'systemctl restart apache2') { if (!S.installed) return '<span class="r">Failed to restart apache2.service: Unit apache2.service not found.</span>'; if (sslMod && sslSite && pendingCert) S.https = true; return ''; }
+  if (cmd.startsWith('sed -i "s/^ServerTokens')) { pendingHarden = S.installed; return ''; }
+  if (cmd.startsWith('sed -i "s/Options Indexes')) { return ''; }
+  if (cmd === 'apachectl configtest') return S.installed ? `AH00558: apache2: Could not reliably determine the server's fully qualified domain name, using fd17:625c:f037:2:a00:27ff:fe13:ac1c. Set the 'ServerName' directive globally to suppress this message\n<span class="g">Syntax OK</span>` : notInstalled('apachectl');
+
+  // ---------- checks
+  if (cmd === 'systemctl status apache2' || cmd === 'systemctl status apache2 --no-pager') return S.installed ? status() : '<span class="r">Unit apache2.service could not be found.</span>';
+  if (cmd === 'ls /etc/apache2/sites-enabled/' || cmd === 'ls /etc/apache2/sites-enabled') {
+    if (!S.installed) return `<span class="r">ls: cannot access '/etc/apache2/sites-enabled/': No such file or directory</span>`;
+    return ['000-default.conf', S.https && 'default-ssl.conf', S.vhosts && 'site1.conf', S.vhosts && 'site2.conf'].filter(Boolean).map((f) => `<span class="path">${f}</span>`).join('  ');
+  }
+  if (cmd === 'apachectl -S') {
+    if (!S.installed) return notInstalled('apachectl');
+    return `AH00558: apache2: Could not reliably determine the server's fully qualified domain name, using fd17:625c:f037:2:a00:27ff:fe13:ac1c. Set the 'ServerName' directive globally to suppress this message
+VirtualHost configuration:
+${S.https ? '*:443                  fd17:625c:f037:2:a00:27ff:fe13:ac1c (/etc/apache2/sites-enabled/default-ssl.conf:1)\n' : ''}*:80                   is a NameVirtualHost
+         default server fd17:625c:f037:2:a00:27ff:fe13:ac1c (/etc/apache2/sites-enabled/000-default.conf:1)
+         port 80 namevhost fd17:625c:f037:2:a00:27ff:fe13:ac1c (/etc/apache2/sites-enabled/000-default.conf:1)
+${S.vhosts ? '<span class="y">         port 80 namevhost site1.local (/etc/apache2/sites-enabled/site1.conf:1)\n         port 80 namevhost site2.local (/etc/apache2/sites-enabled/site2.conf:1)</span>\n' : ''}ServerRoot: "/etc/apache2"
+Main DocumentRoot: "/var/www/html"
+Main ErrorLog: "/var/log/apache2/error.log"
+PidFile: "/var/run/apache2/apache2.pid"
+User: name="www-data" id=33 not_used
+Group: name="www-data" id=33 not_used`;
+  }
+  if (cmd === 'ufw status verbose' || cmd === 'ufw status') {
+    if (!sudo) return '<span class="r">ERROR: You need to be root to run this script</span>';
+    return S.firewall ? ufw() : 'Status: inactive';
+  }
+  if (cmd === 'ss -tlnp' || cmd === 'ss -tlnp | grep 443') {
+    const rows = [['127.0.0.54:53', '0.0.0.0:*', '4096'], ['127.0.0.1:631', '0.0.0.0:*', '4096'], ['127.0.0.53%lo:53', '0.0.0.0:*', '4096'],
+      S.https && ['*:443', '*:*', '511'], S.installed && ['*:80', '*:*', '511'], S.testApp && ['0.0.0.0:8080', '0.0.0.0:*', '5'], ['[::1]:631', '[::]:*', '4096']].filter(Boolean);
+    const list = cmd.includes('443') ? rows.filter((r) => r[0].includes('443')) : rows;
+    if (cmd.includes('443') && !list.length) return '';
+    return (cmd.includes('grep') ? '' : 'State     Recv-Q    Send-Q        Local Address:Port        Peer Address:Port    Process\n') +
+      list.map((r) => `LISTEN    0         ${r[2].padEnd(14)}${r[0].padStart(20)}      ${r[1].padStart(16)}`.replace(/(\*:443|\*:80)/, '<span class="y">$1</span>')).join('\n');
+  }
+  if (/^curl -I (http|https):\/\/localhost\/?( -k)?$/.test(cmd)) {
+    const https = cmd.includes('https');
+    if (!S.installed || (https && !S.https)) return `curl: (7) Failed to connect to localhost port ${https ? 443 : 80}: Connection refused`;
+    if (https && !cmd.includes('-k')) return 'curl: (60) SSL certificate problem: self-signed certificate\nMore details here: https://curl.se/docs/sslcerts.html';
+    return `HTTP/1.1 200 OK\nDate: ${httpDate()}\nServer: <span class="y">${serverHeader()}</span>\nLast-Modified: Tue, 14 Apr 2026 17:41:12 GMT\nETag: "17da-64f3b2c8a1e40"\nAccept-Ranges: bytes\nContent-Length: 6106\nVary: Accept-Encoding\nContent-Type: text/html`;
+  }
+  if (cmd.startsWith('nmap')) { $('scan').click(); return '<span class="d">(scan output shown in the network panel)</span>'; }
+  if (/^(rm|mkfs|dd|shutdown|reboot|poweroff)\b/.test(cmd)) return `<span class="d">Let's not do that, even in a demo.</span>`;
+  const name = cmd.split(' ')[0];
+  return `<span class="r">${esc(name)}: command not found</span>   <span class="d">(type help)</span>`;
+}
+let pendingCert = false, sslMod = false, sslSite = false, pendingHarden = false;
+const notInstalled = (p) => `<span class="r">${p}: command not found</span>\n<span class="d">Apache is not installed yet. Run step 1 first.</span>`;
+function status() {
+  return `<span class="g">●</span> apache2.service - The Apache HTTP Server
+     Loaded: loaded (/usr/lib/systemd/system/apache2.service; <span class="g">enabled</span>; preset: <span class="g">enabled</span>)
+     Active: <span class="g b">active (running)</span> since ${sysTime(bootTime)}; ${ago(bootTime)}
+ Invocation: 8cbff2d3a1984daaa93dffd3e803a489
+       Docs: https://httpd.apache.org/docs/2.4/
+   Main PID: 1510 (apache2)
+      Tasks: 55 <span class="d">(limit: 3984)</span>
+     Memory: 16.3M (peak: 16.7M)
+        CPU: 8.753s
+     CGroup: /system.slice/apache2.service
+             ├─1510 /usr/sbin/apache2 -k start
+             ├─7029 /usr/sbin/apache2 -k start
+             └─7031 /usr/sbin/apache2 -k start`;
+}
+function ufw() {
+  return `Status: <span class="g">active</span>
+Logging: on (low)
+Default: deny (incoming), allow (outgoing), disabled (routed)
+New profiles: skip
+
+To                         Action      From
+--                         ------      ----
+22/tcp                     ALLOW IN    Anywhere
+80/tcp                     ALLOW IN    Anywhere
+443/tcp                    ALLOW IN    Anywhere
+22/tcp (v6)                ALLOW IN    Anywhere (v6)
+80/tcp (v6)                ALLOW IN    Anywhere (v6)
+443/tcp (v6)               ALLOW IN    Anywhere (v6)`;
+}
+
+/* ==================================================================== controls */
+$('all').onclick = async () => {
+  if (busy) return;
+  for (let i = 0; i < STEPS.length; i++) if (!S[STEPS[i].key]) await runStep(i);
+};
+$('reset').onclick = () => {
+  if (busy) return;
+  Object.keys(S).forEach((k) => { S[k] = false; });
+  pendingCert = sslMod = sslSite = pendingHarden = false;
+  Object.keys(logs).forEach((k) => { logs[k] = []; });
+  $('testapp').setAttribute('aria-pressed', 'false'); $('testapp').textContent = 'Start a test app on :8080';
+  term.innerHTML = '';
+  intro();
+  open('http://localhost/');
+  $('scanout').innerHTML = '<pre class="d">Press "Port scan" to see which ports answer from outside.</pre>';
+  renderSteps();
+};
+function intro() {
+  term.innerHTML = `<pre class="d">Ubuntu 25.10 (questing) · a fresh VirtualBox VM. Apache is not installed yet.\nRun the steps on the left, press a command above, or type one yourself (try <span class="y">help</span>).</pre>`;
+  newPrompt();
+}
+
+renderCmds();
+intro();
+renderSteps();
+open('http://localhost/');
+</script>
+</body>
+</html>

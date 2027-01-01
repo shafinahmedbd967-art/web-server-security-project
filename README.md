@@ -22,8 +22,14 @@ A mini lab project for **CSE324 Operating Systems Lab**: an Apache web server on
 ![Course](https://img.shields.io/badge/CSE324-Operating_Systems_Lab-0B1020?style=flat-square)
 ![University](https://img.shields.io/badge/Daffodil_International_University-Spring_2026-0B1020?style=flat-square)
 ![Status](https://img.shields.io/badge/status-completed-3DDC97?style=flat-square)
+![Live demo](https://img.shields.io/badge/live_demo-online-E95420?style=flat-square)
 
-[Overview](#-overview) · [Architecture](#-architecture) · [Proof it works](#-proof-it-works) · [Dashboard](#-web-dashboard) · [Setup guide](#-setup-guide) · [Scripts](#-automation-scripts) · [Results](#-results) · [Team](#-team)
+<br />
+
+[![Try the live demo](https://img.shields.io/badge/▶_Try_the_live_demo-Harden_the_server_yourself-E95420?style=for-the-badge)](https://shafinahmedbd967-art.github.io/web-server-security-project/demo/)
+[![Dashboard pages](https://img.shields.io/badge/🖥_Dashboard_pages-Open_the_original_site-300A24?style=for-the-badge)](https://shafinahmedbd967-art.github.io/web-server-security-project/)
+
+[Overview](#-overview) · [Live demo](#-live-demo) · [Architecture](#-architecture) · [Proof it works](#-proof-it-works) · [Dashboard](#-web-dashboard) · [Setup guide](#-setup-guide) · [Scripts](#-automation-scripts) · [Results](#-results) · [Team](#-team)
 
 </div>
 
@@ -42,6 +48,39 @@ A default Apache install works, but it is not secure: every port is open, traffi
 | 👀 **Monitoring** | Live request tracking with `tail -f /var/log/apache2/access.log` |
 | 🛡️ **Hardening** | Server version hidden (`ServerTokens Prod`), signature off, directory listing disabled |
 | ⚙️ **Automation** | Bash scripts for installation, firewall setup and log monitoring |
+
+---
+
+## 🎮 Live demo
+
+**[shafinahmedbd967-art.github.io/web-server-security-project/demo](https://shafinahmedbd967-art.github.io/web-server-security-project/demo/)**
+
+The real project runs on an Ubuntu VM, which a website can't host. So the live demo is an **interactive replay of that VM**: start from a fresh Ubuntu machine, run the six steps, and after each one check what changed from three sides.
+
+<img src="docs/images/live-demo.webp" alt="Live demo with all six steps done: UFW blocks every port except 22, 80 and 443, the browser shows site1.local and the Server header hides the Apache version" />
+
+| Part | What you can do |
+|---|---|
+| **Hardening steps** | Run each step (or jump to the finished server). The commands type themselves into the terminal, the same ones as in the [setup guide](#-setup-guide) |
+| **Network panel** | See which ports the outside world can reach, and run a port scan from "another computer". Start a test app on `:8080` to see why a firewall matters: without UFW it is exposed, with UFW it is `filtered` |
+| **Browser** | Open `localhost`, `site1.local`, `site2.local` and `https://localhost`. Each answers only once its step is done. The real dashboard and site pages load inside it. Watch the `Server:` header lose its version after hardening, a folder listing turn into `403 Forbidden`, and the self-signed certificate warning appear on HTTPS |
+| **Terminal** | Type `systemctl status apache2`, `apachectl -S`, `sudo ufw status verbose`, `ss -tlnp`, `curl -I http://localhost`, `tail -f` the access log and more. Every page you open in the browser shows up in the log |
+
+<details>
+<summary><b>Before and after</b></summary>
+<br />
+
+| Fresh Ubuntu | Finished server |
+|---|---|
+| Nothing listens on 80 or 443; the browser can't connect; a scan shows every port `closed` | Only 80 and 443 answer; everything else is `filtered` by UFW; both virtual hosts work; HTTPS is on; the version is hidden |
+
+<img src="docs/images/live-demo-before.webp" alt="Live demo at the start: no web server, every port closed, browser cannot connect" />
+
+</details>
+
+> The outputs (Apache 2.4.64 on Ubuntu 25.10, the `apachectl -S` and `ufw status` text, the process IDs, the log format) are copied from the project VM's screenshots below. The demo changes no real server.
+
+The original dashboard pages are live too, at **[the project site](https://shafinahmedbd967-art.github.io/web-server-security-project/)**. Their status values are written into the HTML for the demo.
 
 ---
 
@@ -166,6 +205,9 @@ A small set of static pages served by Apache, used during the demo to move betwe
 
 ```text
 web-server-security-project/
+├── demo/
+│   ├── index.html            # the interactive live demo (one file, no libraries)
+│   └── fonts/                # Ubuntu and Ubuntu Mono, served with the demo
 ├── server-scripts/
 │   ├── install_server.sh     # update system, install + enable + start Apache
 │   ├── firewall_setup.sh     # install UFW, allow 22/80/443, enable
@@ -177,7 +219,8 @@ web-server-security-project/
 ├── status.html               # service status summary
 ├── logs.html                 # access-log sample
 ├── realsystem.html           # verification commands & expected output
-└── docs/images/              # architecture diagram & screenshots used in this README
+├── docs/images/              # architecture diagram & screenshots used in this README
+└── Secure_Linux_Based_Apache_Web_Server_Deployment_with_Security_Hardening.pdf   # project report
 ```
 
 ---
@@ -387,5 +430,6 @@ Documentation and the final report were prepared together by the whole team.
 ---
 
 <div align="center">
-<sub>📌 Built for learning, in a controlled virtual environment. Not intended as a production server configuration.</sub>
+<sub>📌 Built for learning, in a controlled virtual environment. Not intended as a production server configuration.</sub><br />
+<sub>The live demo uses the Ubuntu and Ubuntu Mono fonts under the Ubuntu Font Licence (see <code>demo/fonts/</code>).</sub>
 </div>
